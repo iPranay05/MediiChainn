@@ -1,10 +1,12 @@
 generator client {
   provider = "prisma-client-js"
+  previewFeatures = ["fullTextSearchPostgres"]
 }
 
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model User {
@@ -53,4 +55,301 @@ model VerificationToken {
   expires    DateTime
 
   @@unique([identifier, token])
+}
+
+// Predictive Healthcare Agent Models
+
+model Prediction {
+  id                String              @id @default(cuid())
+  type              PredictionType
+  hospitalId        String
+  region            String
+  targetDate        DateTime
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  confidence        Float
+  value             Float
+  unit              String
+  breakdown         Json?               // Department-wise breakdown
+  factors           Json                // Contributing factors array
+  actualOutcome     ActualOutcome?
+  accuracy          Float?
+  
+  @@index([hospitalId, targetDate])
+  @@index([region, targetDate])
+  @@index([type, createdAt])
+  @@index([hospitalId, type, targetDate])
+  @@index([createdAt, confidence])
+}
+
+enum PredictionType {
+  PATIENT_LOAD
+  DISEASE_SPIKE
+  RESOURCE_NEED
+}
+
+model ActualOutcome {
+  id                    String      @id @default(cuid())
+  predictionId          String      @unique
+  value                 Float
+  recordedAt            DateTime    @default(now())
+  deviation             Float
+  deviationPercentage   Float
+  prediction            Prediction  @relation(fields: [predictionId], references: [id], onDelete: Cascade)
+}
+
+model Alert {
+  id                String        @id @default(cuid())
+  type              AlertType
+  severity          Severity
+  title             String
+  description       String        @db.Text
+  affectedEntities  Json          // Array of hospital IDs or patient IDs
+  createdAt         DateTime      @default(now())
+  expiresAt         DateTime
+  acknowledged      Boolean       @default(false)
+  acknowledgedAt    DateTime?
+  acknowledgedBy    String?
+  actions           AlertAction[]
+  
+  @@index([type, severity, createdAt])
+  @@index([expiresAt])
+  @@index([acknowledged, createdAt])
+  @@index([severity, acknowledged])
+}
+
+enum AlertType {
+  DISEASE_SPIKE
+  CAPACITY_WARNING
+  ENVIRONMENTAL_RISK
+}
+
+enum Severity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+model AlertAction {
+  id          String        @id @default(cuid())
+  alertId     String
+  label       String
+  type        ActionType
+  status      ActionStatus  @default(PENDING)
+  executedAt  DateTime?
+  executedBy  String?
+  result      Json?
+  alert       Alert         @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  
+  @@index([alertId, status])
+}
+
+enum ActionType {
+  NOTIFY
+  ORDER
+  ADVISORY
+  ALLOCATE
+}
+
+enum ActionStatus {
+  PENDING
+  EXECUTING
+  COMPLETED
+  FAILED
+}
+
+model HospitalConfig {
+  id                    String              @id @default(cuid())
+  hospitalId            String              @unique
+  name                  String
+  latitude              Float
+  longitude             Float
+  address               String
+  totalBeds             Int
+  departments           Json                // Array of department capacity objects
+  staffing              Json                // Array of department staffing objects
+  alertThresholds       Json                // Alert threshold configuration
+  notificationPrefs     Json                // Notification preferences
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  
+  @@index([hospitalId])
+}
+
+model Advisory {
+  id                String            @id @default(cuid())
+  type              AdvisoryType
+  title             String
+  content           String            @db.Text
+  severity          Severity
+  targetAudience    Json              // Array of patient IDs or 'public'
+  channels          Json              // Array of distribution channels
+  createdAt         DateTime          @default(now())
+  scheduledFor      DateTime?
+  sentAt            DateTime?
+  status            AdvisoryStatus    @default(DRAFT)
+  sentCount         Int               @default(0)
+  deliveredCount    Int               @default(0)
+  readCount         Int               @default(0)
+  
+  @@index([type, status, createdAt])
+  @@index([scheduledFor])
+}
+
+enum AdvisoryType {
+  PUBLIC
+  TARGETED
+}
+
+enum AdvisoryStatus {
+  DRAFT
+  APPROVED
+  SENT
+}
+
+model Conversation {
+  id                String              @id @default(cuid())
+  hospitalId        String
+  userId            String
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  context           Json?               // Conversation context
+  messages          ConversationMessage[]
+  
+  @@index([hospitalId, userId])
+  @@index([updatedAt])
+  @@index([hospitalId, updatedAt])
+}
+
+model ConversationMessage {
+  id                String        @id @default(cuid())
+  conversationId    String
+  role              MessageRole
+  content           String        @db.Text
+  timestamp         DateTime      @default(now())
+  attachments       Json?         // Data visualizations, charts, etc.
+  conversation      Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  
+  @@index([conversationId, timestamp])
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+}
+
+model AgenticTask {
+  id                String        @id @default(cuid())
+  type              ActionType
+  description       String
+  status            ActionStatus  @default(PENDING)
+  hospitalId        String
+  recommendationId  String?       // Link to recommendation that generated this task
+  createdAt         DateTime      @default(now())
+  executedAt        DateTime?
+  executedBy        String?
+  executionLogs     ExecutionLog[]
+  
+  @@index([hospitalId, status])
+  @@index([createdAt])
+}
+
+model ExecutionLog {
+  id            String        @id @default(cuid())
+  taskId        String
+  timestamp     DateTime      @default(now())
+  action        String
+  result        ExecutionResult
+  details       String?       @db.Text
+  task          AgenticTask   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  
+  @@index([taskId, timestamp])
+}
+
+enum ExecutionResult {
+  SUCCESS
+  FAILURE
+}
+
+model PatientPreference {
+  id                String    @id @default(cuid())
+  patientId         String    @unique // Aadhar number or patient ID
+  location          Json      // Latitude, longitude, address
+  medicalHistory    Json      // Array of medical conditions
+  notificationPrefs Json      // Notification preferences
+  advisorySettings  Json      // Advisory customization settings
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  
+  @@index([patientId])
+}
+
+model WeatherData {
+  id            String    @id @default(cuid())
+  location      String    // City or coordinates
+  date          DateTime
+  temperature   Float
+  humidity      Float
+  rainfall      Float
+  windSpeed     Float
+  pressure      Float
+  createdAt     DateTime  @default(now())
+  
+  @@unique([location, date])
+  @@index([location, date])
+}
+
+model AQIData {
+  id            String    @id @default(cuid())
+  location      String    // City or coordinates
+  timestamp     DateTime
+  aqi           Int
+  pm25          Float?
+  pm10          Float?
+  co            Float?
+  no2           Float?
+  so2           Float?
+  o3            Float?
+  createdAt     DateTime  @default(now())
+  
+  @@unique([location, timestamp])
+  @@index([location, timestamp])
+}
+
+model SocialSignal {
+  id            String    @id @default(cuid())
+  keyword       String
+  region        String
+  platform      String    // 'google_trends', 'twitter', etc.
+  volume        Int       // Search volume or mention count
+  sentiment     Float?    // Sentiment score if available
+  timestamp     DateTime
+  createdAt     DateTime  @default(now())
+  
+  @@index([keyword, region, timestamp])
+  @@index([platform, timestamp])
+}
+
+model IntegrationLog {
+  id                String            @id @default(cuid())
+  system            String            // 'inventory', 'scheduling', 'bed_management'
+  operation         String            // 'create_order', 'update_schedule', etc.
+  status            ExecutionResult
+  requestData       Json?
+  responseData      Json?
+  errorMessage      String?
+  timestamp         DateTime          @default(now())
+  
+  @@index([system, status, timestamp])
+}
+
+model CacheEntry {
+  id            String    @id @default(cuid())
+  key           String    @unique
+  value         Json
+  expiresAt     DateTime
+  createdAt     DateTime  @default(now())
+  
+  @@index([expiresAt])
 }

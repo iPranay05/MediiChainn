@@ -83,9 +83,9 @@ export async function POST(request: Request) {
 
       console.log('Sending request to Gemini API...');
       
-      // Make a direct fetch call to the Gemini API with multimodal input
+      // Make a direct fetch call to the Gemini API with multimodal input using Gemini 2.5 Flash
       const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
         {
           method: 'POST',
           headers: {
@@ -107,7 +107,7 @@ export async function POST(request: Request) {
             ],
             generationConfig: {
               temperature: 0.4,
-              maxOutputTokens: 800,
+              maxOutputTokens: 2048,
               topP: 0.8,
               topK: 40
             }

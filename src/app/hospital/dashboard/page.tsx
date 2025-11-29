@@ -14,7 +14,9 @@ import {
   FaMicrophone,
   FaFileMedical,
   FaHeadphones,
-  FaPrescription
+  FaPrescription,
+  FaUsers,
+  FaShieldAlt
 } from 'react-icons/fa';
 
 export default function HospitalDashboard() {
@@ -41,12 +43,22 @@ export default function HospitalDashboard() {
 
   const cards = [
     {
+      title: 'Predictive Analytics',
+      description: 'AI-powered predictions for patient surges, disease spikes, and resource planning',
+      icon: <FaChartLine className="w-8 h-8" />,
+      href: '/hospital/predictive-analytics',
+      color: 'from-emerald-500 to-emerald-600',
+      isNew: true,
+      isPriority: true
+    },
+    {
       title: 'Voice Prescription',
       description: 'Dictate prescriptions for patients using voice recording',
       icon: <FaHeadphones className="w-8 h-8" />,
       href: '/hospital/voice-prescription',
       color: 'from-indigo-500 to-indigo-600',
-      isNew: true
+      isNew: true,
+      isPriority: false
     },
     {
       title: 'Voice Medical Records',
@@ -54,42 +66,48 @@ export default function HospitalDashboard() {
       icon: <FaMicrophone className="w-8 h-8" />,
       href: '/hospital/create-record',
       color: 'from-purple-500 to-purple-600',
-      isNew: true
+      isNew: true,
+      isPriority: false
     },
     {
       title: 'Hospital Records',
       description: 'Manage hospital records and staff information',
       icon: <FaHospital className="w-8 h-8" />,
       href: '/hospital',
-      color: 'from-blue-500 to-blue-600'
+      color: 'from-blue-500 to-blue-600',
+      isPriority: false
     },
     {
       title: 'Staff Management',
       description: 'Manage hospital staff and roles',
       icon: <FaUserMd className="w-8 h-8" />,
       href: '/hospital/staff',
-      color: 'from-blue-500 to-blue-600'
+      color: 'from-blue-500 to-blue-600',
+      isPriority: false
     },
     {
       title: 'Patient Records',
       description: 'Access and manage patient medical records',
       icon: <FaUserInjured className="w-8 h-8" />,
       href: '/patient',
-      color: 'from-green-500 to-green-600'
+      color: 'from-green-500 to-green-600',
+      isPriority: false
     },
     {
       title: 'Appointments',
       description: 'Manage patient appointments',
       icon: <FaCalendarAlt className="w-8 h-8" />,
       href: '/hospital/appointments',
-      color: 'from-yellow-500 to-yellow-600'
+      color: 'from-yellow-500 to-yellow-600',
+      isPriority: false
     },
     {
       title: 'Medical Records',
       description: 'View and update medical records',
       icon: <FaClipboardList className="w-8 h-8" />,
       href: '/hospital/records',
-      color: 'from-red-500 to-red-600'
+      color: 'from-red-500 to-red-600',
+      isPriority: false
     }
   ];
 
@@ -143,7 +161,9 @@ export default function HospitalDashboard() {
               transition={{ duration: 0.3, delay: index * 0.1 }}
             >
               <Link href={card.href}>
-                <div className={`bg-gradient-to-r ${card.color} text-white rounded-lg shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-105 p-6 relative`}>
+                <div className={`bg-gradient-to-r ${card.color} text-white rounded-lg shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-105 p-6 relative ${
+                  card.isPriority ? 'ring-4 ring-emerald-300 ring-opacity-50' : ''
+                }`}>
                   {card.isNew && (
                     <div className="absolute -top-2 -right-2 bg-yellow-400 text-xs font-bold px-2 py-1 rounded-full text-gray-800">
                       NEW

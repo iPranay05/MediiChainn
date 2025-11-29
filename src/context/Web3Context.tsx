@@ -98,7 +98,7 @@ export const Web3Provider = ({ children }: { children: ReactNode }) => {
         });
 
       // Listen for account changes
-      window.ethereum.on('accountsChanged', (accounts: string[]) => {
+      const handleAccountsChanged = (accounts: string[]) => {
         if (accounts.length > 0) {
           setAccount(accounts[0]);
           setIsConnected(true);
@@ -108,12 +108,23 @@ export const Web3Provider = ({ children }: { children: ReactNode }) => {
           setIsConnected(false);
           setContract(null);
         }
-      });
+      };
 
       // Listen for chain changes
-      window.ethereum.on('chainChanged', () => {
+      const handleChainChanged = () => {
         window.location.reload();
-      });
+      };
+
+      window.ethereum.on('accountsChanged', handleAccountsChanged);
+      window.ethereum.on('chainChanged', handleChainChanged);
+
+      // Cleanup event listeners
+      return () => {
+        if (window.ethereum?.removeListener) {
+          window.ethereum.removeListener('accountsChanged', handleAccountsChanged);
+          window.ethereum.removeListener('chainChanged', handleChainChanged);
+        }
+      };
     }
   }, []);
 

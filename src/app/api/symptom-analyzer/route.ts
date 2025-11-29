@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { GoogleGenerativeAI } from '@google/generative-ai';
 
 export async function POST(request: Request) {
   try {
@@ -12,12 +13,12 @@ export async function POST(request: Request) {
     }
 
     // Get Google API key from environment variables
-    const apiKey = process.env.GOOGLE_API_KEY;
+    const apiKey = process.env.GOOGLE_GEMINI_API_KEY;
 
     if (!apiKey) {
-      console.error('Google API key not configured');
+      console.error('Google Gemini API key not configured');
       return NextResponse.json(
-        { error: 'Google API key not configured' },
+        { error: 'Google Gemini API key not configured' },
         { status: 500 }
       );
     }
@@ -25,115 +26,187 @@ export async function POST(request: Request) {
     console.log('Analyzing symptoms:', symptoms);
 
     try {
-      // Make a direct fetch call to the Gemini API
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  {
-                    text: `As a medical assistant, analyze these symptoms and provide:
-                    1. Possible conditions (list 3-5 most likely)
-                    2. Severity assessment (mild, moderate, severe)
-                    3. Recommended actions (home care, consult doctor, emergency)
-                    4. When to seek immediate medical attention
-                    
-                    Format the response as JSON with the following structure:
-                    {
-                      "possibleConditions": [{"name": "condition name", "probability": "high/medium/low", "description": "brief description"}],
-                      "severity": "mild/moderate/severe",
-                      "recommendedActions": ["action 1", "action 2"],
-                      "seekMedicalAttention": "when to seek medical attention",
-                      "disclaimer": "medical disclaimer"
-                    }
-                    
-                    Patient symptoms: ${symptoms}
-                    
-                    IMPORTANT: Include a clear disclaimer that this is not a diagnosis and the patient should consult a healthcare professional.`
-                  }
-                ]
-              }
-            ],
-            generationConfig: {
-              temperature: 0.4,
-              maxOutputTokens: 800,
-              topP: 0.8,
-              topK: 40
-            }
-          })
-        }
-      );
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error('Gemini API error response:', errorText);
-        throw new Error(`Gemini API error: ${response.status} ${response.statusText}`);
-      }
-
-      const data = await response.json();
-      console.log('Gemini API raw response:', data);
-
-      // Extract the text from the response
-      let outputText = "";
+      // Initialize Gemini AI with the same configuration as the AI agent
+      const genAI = new GoogleGenerativeAI(apiKey);
       
-      if (data.candidates && 
-          data.candidates[0] && 
-          data.candidates[0].content && 
-          data.candidates[0].content.parts && 
-          data.candidates[0].content.parts[0] && 
-          data.candidates[0].content.parts[0].text) {
-        outputText = data.candidates[0].content.parts[0].text;
-      }
-      
+      // Use Gemini 2.5 Flash model
+      const model = genAI.getGenerativeModel({
+        model: 'gemini-2.5-flash',
+        generationConfig: {
+          temperature: 0.4,
+          topK: 40,
+          topP: 0.8,
+          maxOutputTokens: 2048,
+        },
+      });
+
+      const prompt = `As an advanced medical AI assistant, analyze these symptoms and provide a comprehensive assessment:
+
+SYMPTOMS: ${symptoms}
+
+Provide your analysis in STRICT JSON format with NO additional text, markdown, or formatting. Return ONLY the JSON object:
+
+{
+  "possibleConditions": [
+    {
+      "name": "condition name",
+      "probability": "high/medium/low",
+      "description": "brief medical description"
+    }
+  ],
+  "severity": "mild/moderate/severe/critical",
+  "urgencyLevel": "routine/urgent/emergency",
+  "recommendedActions": [
+    "specific action 1",
+    "specific action 2"
+  ],
+  "seekMedicalAttention": "specific guidance on when to seek care",
+  "redFlags": ["warning sign 1", "warning sign 2"],
+  "homeCareTips": ["tip 1", "tip 2"],
+  "followUpRecommendations": "follow-up guidance",
+  "disclaimer": "This information is for educational purposes only and is not a substitute for professional medical advice, diagnosis, or treatment. Always consult with a qualified healthcare professional."
+}
+
+CRITICAL REQUIREMENTS:
+1. Return ONLY valid JSON - no markdown code blocks, no explanatory text
+2. List 3-5 most likely conditions based on symptoms
+3. Assess severity objectively (mild/moderate/severe/critical)
+4. Provide specific, actionable recommendations
+5. Include red flag symptoms that require immediate attention
+6. Suggest appropriate home care measures when applicable`;
+
+      const result = await model.generateContent(prompt);
+      const response = result.response;
+      const outputText = response.text();
+
+      console.log('Gemini AI response:', outputText);
+
       // Try to parse the JSON response
       try {
-        // Find JSON in the response (it might be surrounded by markdown or other text)
-        const jsonMatch = outputText.match(/\{[\s\S]*\}/);
+        // Clean the response - remove markdown code blocks if present
+        let cleanedText = outputText.trim();
+        
+        // Remove markdown code blocks
+        cleanedText = cleanedText.replace(/```json\s*/g, '').replace(/```\s*/g, '');
+        
+        // Find JSON in the response
+        const jsonMatch = cleanedText.match(/\{[\s\S]*\}/);
         let parsedResponse;
         
         if (jsonMatch) {
           parsedResponse = JSON.parse(jsonMatch[0]);
+          
+          // Ensure all required fields are present
+          if (!parsedResponse.disclaimer) {
+            parsedResponse.disclaimer = "This information is for educational purposes only and is not a substitute for professional medical advice, diagnosis, or treatment. Always consult with a qualified healthcare professional.";
+          }
+          
+          if (!parsedResponse.possibleConditions) {
+            parsedResponse.possibleConditions = [];
+          }
+          
+          if (!parsedResponse.severity) {
+            parsedResponse.severity = "unknown";
+          }
+          
+          if (!parsedResponse.recommendedActions) {
+            parsedResponse.recommendedActions = ["Consult with a healthcare professional for proper evaluation"];
+          }
+          
         } else {
-          // If no JSON found, create a structured response
+          // If no JSON found, create a structured response from the text
           parsedResponse = {
-            possibleConditions: [],
+            possibleConditions: [
+              {
+                name: "Multiple conditions possible",
+                probability: "unknown",
+                description: "Professional evaluation needed for accurate diagnosis",
+                commonSymptoms: []
+              }
+            ],
             severity: "unknown",
-            recommendedActions: ["Consult with a healthcare professional"],
-            seekMedicalAttention: "If symptoms persist or worsen",
-            disclaimer: "This information is not a diagnosis. Always consult with a healthcare professional."
+            urgencyLevel: "routine",
+            recommendedActions: [
+              "Consult with a healthcare professional for proper evaluation",
+              "Monitor symptoms and note any changes"
+            ],
+            seekMedicalAttention: "If symptoms persist, worsen, or you develop new concerning symptoms",
+            redFlags: ["Severe pain", "Difficulty breathing", "High fever", "Loss of consciousness"],
+            homeCareTips: ["Rest", "Stay hydrated", "Monitor symptoms"],
+            followUpRecommendations: "Schedule an appointment with your healthcare provider",
+            disclaimer: "This information is for educational purposes only and is not a substitute for professional medical advice, diagnosis, or treatment. Always consult with a qualified healthcare professional.",
+            rawText: outputText
           };
         }
         
-        return NextResponse.json({ analysis: parsedResponse });
+        return NextResponse.json({ 
+          success: true,
+          analysis: parsedResponse,
+          timestamp: new Date().toISOString(),
+          model: 'gemini-2.5-flash'
+        });
+        
       } catch (parseError) {
         console.error('Error parsing JSON response:', parseError);
-        // Return the raw text if JSON parsing fails
+        
+        // Return a structured response with the raw text
         return NextResponse.json({ 
+          success: true,
           analysis: {
-            rawText: outputText,
-            disclaimer: "This information is not a diagnosis. Always consult with a healthcare professional."
-          }
+            possibleConditions: [
+              {
+                name: "Analysis available",
+                probability: "unknown",
+                description: "Please review the detailed analysis below",
+                commonSymptoms: []
+              }
+            ],
+            severity: "unknown",
+            urgencyLevel: "routine",
+            recommendedActions: ["Consult with a healthcare professional for proper evaluation"],
+            seekMedicalAttention: "If symptoms persist or worsen",
+            redFlags: ["Severe symptoms", "Rapid deterioration", "Difficulty breathing"],
+            homeCareTips: ["Rest", "Stay hydrated"],
+            followUpRecommendations: "Consult with a healthcare professional",
+            disclaimer: "This information is for educational purposes only and is not a substitute for professional medical advice, diagnosis, or treatment. Always consult with a qualified healthcare professional.",
+            rawText: outputText
+          },
+          timestamp: new Date().toISOString(),
+          model: 'gemini-2.5-flash'
         });
       }
+      
     } catch (error) {
-      console.error('Error with Gemini API:', error);
+      console.error('Error with Gemini AI:', error);
       
       // Return a fallback response if the API call fails
       return NextResponse.json(
         { 
+          success: false,
           analysis: {
-            possibleConditions: [],
+            possibleConditions: [
+              {
+                name: "System unavailable",
+                probability: "unknown",
+                description: "AI analysis temporarily unavailable",
+                commonSymptoms: []
+              }
+            ],
             severity: "unknown",
-            recommendedActions: ["Consult with a healthcare professional"],
+            urgencyLevel: "routine",
+            recommendedActions: [
+              "Consult with a healthcare professional for proper evaluation",
+              "If experiencing severe symptoms, seek immediate medical attention"
+            ],
             seekMedicalAttention: "If you're experiencing severe symptoms, please seek immediate medical attention",
-            disclaimer: "This system is currently unavailable. The information provided is not a diagnosis. Always consult with a healthcare professional."
-          }
+            redFlags: ["Severe pain", "Difficulty breathing", "High fever", "Loss of consciousness"],
+            homeCareTips: ["Monitor symptoms carefully", "Rest and stay hydrated"],
+            followUpRecommendations: "Contact your healthcare provider",
+            disclaimer: "This system is currently unavailable. The information provided is not a diagnosis. Always consult with a healthcare professional for proper medical evaluation."
+          },
+          error: "AI service temporarily unavailable",
+          timestamp: new Date().toISOString(),
+          model: 'gemini-2.5-flash'
         },
         { status: 200 }
       );
@@ -142,7 +215,11 @@ export async function POST(request: Request) {
     console.error('Error processing request:', error);
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
     return NextResponse.json(
-      { error: `Internal server error: ${errorMessage}` },
+      { 
+        success: false,
+        error: `Internal server error: ${errorMessage}`,
+        timestamp: new Date().toISOString()
+      },
       { status: 500 }
     );
   }

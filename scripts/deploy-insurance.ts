@@ -4,9 +4,9 @@ async function deployInsurance() {
   const InsuranceManager = await ethers.getContractFactory("InsuranceManager");
   const insuranceManager = await InsuranceManager.deploy();
 
-  await insuranceManager.deployed();
+  await insuranceManager.waitForDeployment();
 
-  console.log(`InsuranceManager deployed to ${insuranceManager.address}`);
+  console.log(`InsuranceManager deployed to ${await insuranceManager.getAddress()}`);
 }
 
 deployInsurance().catch((error) => {

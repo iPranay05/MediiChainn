@@ -14,22 +14,23 @@ interface NavbarProps {
 
 export default function Navbar({ userType, onLogout, userName, userIdentifier }: NavbarProps) {
   const pathname = usePathname();
-  
-  const navItems = userType === 'hospital' 
+
+  const navItems = userType === 'hospital'
     ? [
-        { label: 'Dashboard', href: '/hospital/dashboard' },
-        { label: 'Hospital', href: '/hospital' },
-        { label: 'Patient', href: '/patient' }
-      ]
+      { label: 'Dashboard', href: '/hospital/dashboard' },
+      { label: 'Hospital', href: '/hospital' },
+      { label: 'Patient', href: '/patient' },
+      { label: 'AI Surge Manager', href: '/hospital/ai-surge-manager' }
+    ]
     : [
-        { label: 'Dashboard', href: '/patient/dashboard' },
-        { label: 'Profile', href: '/patient/profile' },
-        { label: 'Analytics', href: '/patient/analytics' },
-        { label: 'Store', href: '/patient/store' },
-        { label: 'Health Advisor', href: '/patient/health-advisor' },
-        { label: 'Appointments', href: '/patient/appointments' },
-        { label: 'Insurance', href: '/patient/insurance' }
-      ];
+      { label: 'Dashboard', href: '/patient/dashboard' },
+      { label: 'Profile', href: '/patient/profile' },
+      { label: 'Analytics', href: '/patient/analytics' },
+      { label: 'Store', href: '/patient/store' },
+      { label: 'Health Advisor', href: '/patient/health-advisor' },
+      { label: 'Appointments', href: '/patient/appointments' },
+      { label: 'Insurance', href: '/patient/insurance' }
+    ];
 
   return (
     <nav className="bg-white shadow-sm">
@@ -40,7 +41,7 @@ export default function Navbar({ userType, onLogout, userName, userIdentifier }:
               <div className="flex items-center space-x-2">
                 <div className="w-8 h-8">
                   <svg viewBox="0 0 24 24" className="w-full h-full text-blue-600" fill="currentColor">
-                    <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 7h3V7h-3V5h5v14h-5v-2h3v-3h-3V10z"/>
+                    <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 7h3V7h-3V5h5v14h-5v-2h3v-3h-3V10z" />
                   </svg>
                 </div>
                 <span className="text-xl font-semibold text-blue-600">MediChain</span>
@@ -51,11 +52,10 @@ export default function Navbar({ userType, onLogout, userName, userIdentifier }:
                 <Link
                   key={item.label}
                   href={item.href}
-                  className={`px-3 py-2 rounded-md text-sm font-medium transition-colors duration-150 ${
-                    pathname === item.href
+                  className={`px-3 py-2 rounded-md text-sm font-medium transition-colors duration-150 ${pathname === item.href
                       ? 'text-blue-600 bg-blue-50'
                       : 'text-gray-600 hover:text-blue-600 hover:bg-blue-50'
-                  }`}
+                    }`}
                 >
                   {item.label}
                 </Link>

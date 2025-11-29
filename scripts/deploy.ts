@@ -8,9 +8,9 @@ async function main() {
   const HealthcareSystem = await hre.ethers.getContractFactory("HealthcareSystem");
   const healthcareSystem = await HealthcareSystem.deploy();
 
-  await healthcareSystem.deployed();
+  await healthcareSystem.waitForDeployment();
 
-  console.log("HealthcareSystem deployed to:", healthcareSystem.address);
+  console.log("HealthcareSystem deployed to:", await healthcareSystem.getAddress());
 }
 
 main().catch((error) => {

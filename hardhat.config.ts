@@ -1,8 +1,8 @@
-require("@nomiclabs/hardhat-ethers");
-require("dotenv").config({ path: '.env.local' });
+require("@nomicfoundation/hardhat-ethers");
+require("dotenv").config({ path: '.env' });
 
 // Get private key from environment variable
-const PRIVATE_KEY = process.env.PRIVATE_KEY || "";
+const PRIVATE_KEY = process.env.NEXT_PUBLIC_PRIVATE_KEY || "";
 
 /** @type import('hardhat/config').HardhatUserConfig */
 module.exports = {

@@ -4,6 +4,9 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useWeb3 } from '@/context/Web3Context';
+import { ethers } from 'ethers';
+import HealthForecastWidget from '@/components/ai/HealthForecastWidget';
+import SymptomLogger from '@/components/patient/SymptomLogger';
 
 export default function PatientDashboard() {
   const router = useRouter();
@@ -14,15 +17,25 @@ export default function PatientDashboard() {
   const [insuranceStatus, setInsuranceStatus] = useState<string>('Unknown');
   const { contract, isConnected, connectWallet } = useWeb3();
   const [loading, setLoading] = useState(true);
+  const [mounted, setMounted] = useState(false);
+
+  // Gamification State
+  const [xp, setXp] = useState(1250); // Mock initial XP
 
   useEffect(() => {
-    const storedAadhar = localStorage.getItem('aadharNumber');
-    if (!storedAadhar) {
-      router.push('/patient/login');
-      return;
-    }
-    setAadharNumber(storedAadhar);
-    fetchPatientData(storedAadhar);
+    // Add a small delay to ensure everything is mounted
+    const timer = setTimeout(() => {
+      setMounted(true);
+      const storedAadhar = localStorage.getItem('aadharNumber');
+      if (!storedAadhar) {
+        router.push('/patient/login');
+        return;
+      }
+      setAadharNumber(storedAadhar);
+      fetchPatientData(storedAadhar);
+    }, 100);
+
+    return () => clearTimeout(timer);
   }, [router]);
 
   const fetchPatientData = async (patientAadhar: string) => {
@@ -32,8 +45,14 @@ export default function PatientDashboard() {
       }
 
       if (contract) {
-        // Fetch prescriptions
-        const prescriptionData = await contract.getPrescriptions(patientAadhar);
+        // Fetch all data in parallel to reduce loading time
+        const [prescriptionData, appointmentIds, coins] = await Promise.all([
+          contract.getPrescriptions(patientAadhar).catch(() => []),
+          contract.getPatientAppointments(patientAadhar).catch(() => []),
+          contract.healthCoins(patientAadhar).catch(() => 0)
+        ]);
+
+        // Process prescriptions
         const prescriptionList = prescriptionData.map((p: any) => ({
           id: typeof p.id === 'bigint' ? Number(p.id) : (p.id?.toNumber ? p.id.toNumber() : Number(p.id)),
           diagnosis: p.diagnosis,
@@ -41,15 +60,14 @@ export default function PatientDashboard() {
           timestamp: typeof p.timestamp === 'bigint' ? Number(p.timestamp) : (p.timestamp?.toNumber ? p.timestamp.toNumber() : Number(p.timestamp)),
           hospitalName: p.hospitalName
         }));
-        
+
         // Count active prescriptions (less than 30 days old)
         const now = Math.floor(Date.now() / 1000);
         const thirtyDaysAgo = now - (30 * 24 * 60 * 60);
-        const activePrescriptions = prescriptionList.filter((p:any) => p.timestamp > thirtyDaysAgo);
-        setPrescriptionsCount(activePrescriptions.length);
+        const activePrescriptions = prescriptionList.filter((p: any) => p.timestamp > thirtyDaysAgo);
 
-        // Fetch appointments
-        const appointmentIds = await contract.getPatientAppointments(patientAadhar);
+        // Process appointments
+        let nextAppointmentValue = 'None';
         if (appointmentIds && appointmentIds.length > 0) {
           const appointmentDetails = await Promise.all(
             appointmentIds.map(async (id: any) => {
@@ -58,8 +76,8 @@ export default function PatientDashboard() {
                 const appointment = await contract.appointments(idNumber);
                 return {
                   id: idNumber,
-                  timestamp: typeof appointment.timestamp === 'bigint' ? Number(appointment.timestamp) : 
-                            (appointment.timestamp?.toNumber ? appointment.timestamp.toNumber() : Number(appointment.timestamp)),
+                  timestamp: typeof appointment.timestamp === 'bigint' ? Number(appointment.timestamp) :
+                    (appointment.timestamp?.toNumber ? appointment.timestamp.toNumber() : Number(appointment.timestamp)),
                   department: appointment.department || 'General',
                   status: ['SCHEDULED', 'COMPLETED', 'CANCELLED'][appointment.status] || 'SCHEDULED'
                 };
@@ -69,28 +87,30 @@ export default function PatientDashboard() {
               }
             })
           );
-          
+
           const validAppointments = appointmentDetails.filter((a): a is any => a !== null);
-          
+
           // Find next upcoming appointment
           const upcomingAppointments = validAppointments
             .filter(a => a.timestamp > now && a.status === 'SCHEDULED')
             .sort((a, b) => a.timestamp - b.timestamp);
-            
+
           if (upcomingAppointments.length > 0) {
             const nextDate = new Date(upcomingAppointments[0].timestamp * 1000);
-            setNextAppointment(nextDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+            nextAppointmentValue = nextDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
           }
         }
 
-        // Fetch health coins for health score calculation
-        const coins = await contract.healthCoins(patientAadhar);
+        // Process health coins
         const healthCoinsValue = typeof coins === 'bigint' ? Number(coins) : (coins?.toNumber ? coins.toNumber() : Number(coins));
-        
-        // Calculate health score based on available data
-        calculateHealthScore(healthCoinsValue, prescriptionList, appointmentIds?.length || 0);
-        
-        // Set insurance status (placeholder - could be fetched from contract in future)
+
+        // Calculate health score
+        const calculatedHealthScore = calculateHealthScoreValue(healthCoinsValue, prescriptionList, appointmentIds?.length || 0);
+
+        // Batch all state updates together to prevent multiple re-renders
+        setPrescriptionsCount(activePrescriptions.length);
+        setNextAppointment(nextAppointmentValue);
+        setHealthScore(calculatedHealthScore);
         setInsuranceStatus(healthCoinsValue > 50 ? 'Active' : 'Inactive');
       }
     } catch (error) {
@@ -100,34 +120,39 @@ export default function PatientDashboard() {
     }
   };
 
-  const calculateHealthScore = (healthCoins: number, prescriptions: any[], appointmentsCount: number) => {
+  const calculateHealthScoreValue = (healthCoins: number, prescriptions: any[], appointmentsCount: number) => {
     // Base score starts at 70
     let score = 70;
-    
+
     // Health coins contribute up to 15 points (1 point per 10 coins, max 15)
     const coinsContribution = Math.min(Math.floor(healthCoins / 10), 15);
     score += coinsContribution;
-    
+
     // Regular check-ups contribute up to 10 points
     const appointmentsContribution = Math.min(appointmentsCount * 2, 10);
     score += appointmentsContribution;
-    
+
     // Following prescriptions and having recent medical records contributes up to 5 points
     const now = Math.floor(Date.now() / 1000);
     const sixMonthsAgo = now - (180 * 24 * 60 * 60);
     const recentPrescriptions = prescriptions.filter(p => p.timestamp > sixMonthsAgo);
     const prescriptionContribution = Math.min(recentPrescriptions.length, 5);
     score += prescriptionContribution;
-    
+
     // Ensure score is between 0-100
-    score = Math.max(0, Math.min(100, score));
-    setHealthScore(score);
+    return Math.max(0, Math.min(100, score));
   };
 
-  if (!aadharNumber || loading) {
+  const handleSymptomLog = React.useCallback((symptom: string, severity: string) => {
+    console.log(`Logged: ${symptom} (${severity})`);
+    setXp(prev => prev + 50);
+    // In a real app, this would send data to the backend/blockchain
+  }, []);
+
+  if (!aadharNumber || loading || !mounted) {
     return (
       <div className="flex justify-center items-center min-h-screen">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500"></div>
+        <div className="h-12 w-12 border-t-2 border-b-2 border-blue-500 rounded-full"></div>
       </div>
     );
   }
@@ -165,6 +190,17 @@ export default function PatientDashboard() {
       ),
       link: '/patient/analytics',
       color: 'bg-green-500'
+    },
+    {
+      title: 'Digital Health Twin',
+      description: 'AI-powered health simulation and predictions',
+      icon: (
+        <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+        </svg>
+      ),
+      link: '/patient/digital-twin',
+      color: 'bg-gradient-to-r from-cyan-500 to-blue-500'
     },
     {
       title: 'Medical Store',
@@ -299,11 +335,33 @@ export default function PatientDashboard() {
 
   return (
     <div className="p-8 max-w-7xl mx-auto">
+      <div className="mb-8 flex justify-between items-end">
+        <div>
+          <h1 className="text-3xl font-bold mb-2">Welcome Back!</h1>
+          <p className="text-gray-600">
+            Aadhar: {aadharNumber.replace(/(\d{4})/g, '$1 ').trim()}
+          </p>
+        </div>
+        <div className="bg-yellow-100 text-yellow-800 px-4 py-2 rounded-full font-bold border border-yellow-200 shadow-sm">
+          🏆 {xp} XP
+        </div>
+      </div>
+
+      {/* AI Health Guardian Section */}
       <div className="mb-8">
-        <h1 className="text-3xl font-bold mb-2">Welcome Back!</h1>
-        <p className="text-gray-600">
-          Aadhar: {aadharNumber.replace(/(\d{4})/g, '$1 ').trim()}
-        </p>
+        <h2 className="text-xl font-semibold mb-4 text-gray-800">AI Health Guardian</h2>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="md:col-span-2">
+            <div className="min-h-[400px]">
+              <HealthForecastWidget />
+            </div>
+          </div>
+          <div className="md:col-span-1">
+            <div className="min-h-[400px]">
+              <SymptomLogger onLog={handleSymptomLog} xp={xp} />
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Stats Overview */}
@@ -322,7 +380,7 @@ export default function PatientDashboard() {
       {/* Main Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {cards.map((card, index) => (
-          <Link 
+          <Link
             key={index}
             href={card.link}
             className={`${card.color} text-white rounded-lg shadow-md overflow-hidden hover:shadow-lg transition-shadow`}

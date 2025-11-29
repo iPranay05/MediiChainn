@@ -17,7 +17,7 @@
 
 @layer components {
   .btn-primary {
-    @apply px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 transition-colors;
+    @apply px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600;
   }
 
   .input-field {
@@ -36,9 +36,10 @@
     background-color: rgba(0, 0, 255, 0.5);
     border-radius: 50%;
     position: relative;
-    animation: pulse 1.5s infinite;
+    /* animation: pulse 1.5s infinite; */
   }
 
+  /* Disabled animations temporarily
   @keyframes pulse {
     0% {
       transform: scale(0.8);
@@ -53,6 +54,7 @@
       box-shadow: 0 0 0 0 rgba(0, 0, 255, 0);
     }
   }
+  */
 
   .facility-marker {
     width: 30px;
@@ -84,9 +86,10 @@
 
   .facility-marker.emergency {
     border: 3px solid #ef4444; /* red-500 */
-    animation: emergency-pulse 1.5s infinite;
+    /* animation: emergency-pulse 1.5s infinite; */
   }
 
+  /* Disabled animations temporarily
   @keyframes emergency-pulse {
     0% {
       box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
@@ -97,5 +100,14 @@
     100% {
       box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
     }
+  }
+  */
+
+  /* Disable all animations and transitions globally to debug flickering */
+  *, *::before, *::after {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
   }
 }

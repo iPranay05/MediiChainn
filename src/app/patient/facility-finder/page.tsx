@@ -76,96 +76,42 @@ export default function FacilityFinder() {
         (position) => {
           const { latitude, longitude } = position.coords;
           setUserLocation([latitude, longitude]);
-          setMapCenter([latitude, longitude]);
-          setMapZoom(12);
+          // Don't zoom in too much - keep it at country level initially
+          setMapCenter([20.5937, 78.9629]); // Center of India
+          setMapZoom(5);
           
           console.log('User location detected:', latitude, longitude);
           
-          // Fetch nearby facilities based on user location
-          const getNearbyFacilities = async () => {
+          // Load all facilities and calculate distances
+          const loadFacilitiesWithDistance = async () => {
             try {
-              // Force a larger radius to ensure we get results
-              const nearby = await fetchNearbyFacilities(latitude, longitude, 50);
-              console.log('Nearby facilities found:', nearby.length);
+              const allFacilities = await fetchAllFacilities();
               
-              if (nearby.length === 0) {
-                console.warn('No nearby facilities found, generating some test facilities');
-                // If no facilities found, create some mock ones at the user's location
-                const mockFacility: Facility = {
-                  id: 'mock-1',
-                  name: 'Local General Hospital',
-                  lat: latitude + 0.01,
-                  lng: longitude + 0.01,
-                  type: 'hospital',
-                  amenities: ['emergency', 'surgery', 'pharmacy'],
-                  verified: true,
-                  distance: 1.5,
-                  address: 'Near your location',
-                  phone: '+1-234-567-8900',
-                  website: 'https://example.com',
-                  specialties: ['General Medicine', 'Emergency Care'],
-                  services: ['Emergency', 'Surgery', 'ICU'],
-                  hasAyurvedicServices: false,
-                  acceptsGovernmentSchemes: true
-                };
-                
-                const mockFacility2: Facility = {
-                  id: 'mock-2',
-                  name: 'Community Clinic',
-                  lat: latitude - 0.01,
-                  lng: longitude - 0.01,
-                  type: 'clinic',
-                  amenities: ['pharmacy'],
-                  verified: true,
-                  distance: 2.1,
-                  address: 'Near your location',
-                  phone: '+1-234-567-8901',
-                  website: 'https://example.com',
-                  specialties: ['General Medicine'],
-                  services: ['Consultation'],
-                  hasAyurvedicServices: true,
-                  acceptsGovernmentSchemes: false
-                };
-                
-                const mockFacility3: Facility = {
-                  id: 'mock-3',
-                  name: 'City Pharmacy',
-                  lat: latitude + 0.005,
-                  lng: longitude - 0.005,
-                  type: 'pharmacy',
-                  amenities: ['pharmacy'],
-                  verified: true,
-                  distance: 0.8,
-                  address: 'Near your location',
-                  phone: '+1-234-567-8902',
-                  website: 'https://example.com',
-                  specialties: [],
-                  services: ['Pharmacy'],
-                  hasAyurvedicServices: false,
-                  acceptsGovernmentSchemes: true
-                };
-                
-                const mockNearby = [mockFacility, mockFacility2, mockFacility3, ...nearby];
-                setFacilities(mockNearby);
-                setFilteredFacilities(mockNearby);
-              } else {
-                // Update facilities with distance from user
-                setFacilities(nearby);
-                setFilteredFacilities(nearby);
-              }
+              // Calculate distance for each facility from user location
+              const facilitiesWithDistance = allFacilities.map(facility => ({
+                ...facility,
+                distance: calculateDistance(latitude, longitude, facility.lat, facility.lng)
+              }));
+              
+              // Sort by distance
+              facilitiesWithDistance.sort((a, b) => (a.distance || 0) - (b.distance || 0));
+              
+              console.log('All facilities loaded with distances:', facilitiesWithDistance.length);
+              setFacilities(facilitiesWithDistance);
+              setFilteredFacilities(facilitiesWithDistance);
               setLoading(false);
             } catch (error) {
-              console.error('Error fetching nearby facilities:', error);
-              setError('Failed to load nearby healthcare facilities.');
+              console.error('Error loading facilities:', error);
+              setError('Failed to load healthcare facilities.');
               setLoading(false);
             }
           };
           
-          getNearbyFacilities();
+          loadFacilitiesWithDistance();
         },
         (error) => {
           console.error('Error getting location:', error);
-          // If geolocation fails, load all facilities
+          // If geolocation fails, load all facilities without distance
           const loadAllFacilities = async () => {
             try {
               const data = await fetchAllFacilities();
